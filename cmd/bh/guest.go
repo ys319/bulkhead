@@ -54,6 +54,42 @@ func (w *prefixWriter) flush() {
 	}
 }
 
+// lastLine passes what is written on to out and remembers the last line
+// that was not empty. Both streams of a program may write to it at once.
+type lastLine struct {
+	out     io.Writer
+	lock    sync.Mutex
+	pending []byte
+	last    string
+}
+
+func (w *lastLine) Write(data []byte) (int, error) {
+	w.lock.Lock()
+	defer w.lock.Unlock()
+	w.pending = append(w.pending, data...)
+	for {
+		end := bytes.IndexByte(w.pending, '\n')
+		if end < 0 {
+			break
+		}
+		if line := string(bytes.TrimSpace(w.pending[:end])); line != "" {
+			w.last = line
+		}
+		w.pending = w.pending[end+1:]
+	}
+	return w.out.Write(data)
+}
+
+// text is the last line, a line without a line end at the very end included.
+func (w *lastLine) text() string {
+	w.lock.Lock()
+	defer w.lock.Unlock()
+	if rest := string(bytes.TrimSpace(w.pending)); rest != "" {
+		return rest
+	}
+	return w.last
+}
+
 // streamLogs copies the output of both containers to out, line by line,
 // each line marked with the container it came from.
 func streamLogs(ctx context.Context, eng dockerEngine, status ops.Status, opts engine.LogOptions, out io.Writer) error {
@@ -133,11 +169,9 @@ const guestBin = "/usr/local/bin/bh-guest"
 // missing (127).
 func staleGuest(code int) bool { return code == 64 || code == 126 || code == 127 }
 
-// runInit runs init.sh in the running environment now. At the first boot of
-// a fresh home volume it runs by itself; this is for trying out an edit
-// without resetting the environment. Unlike at boot, a failure does not
-// stop the container.
-func (a *app) runInit(ctx context.Context, env config.Environment, out, errOut io.Writer) (int, error) {
+// runGuest runs one bh-guest command in the running environment, as the
+// developer user, and returns its exit status.
+func (a *app) runGuest(ctx context.Context, env config.Environment, out, errOut io.Writer, command ...string) (int, error) {
 	eng, disconnect, err := a.dial(a.getenv)
 	if err != nil {
 		return 0, err
@@ -147,7 +181,7 @@ func (a *app) runInit(ctx context.Context, env config.Environment, out, errOut i
 	if err != nil {
 		return 0, err
 	}
-	code, err := eng.Exec(ctx, dev.ID, engine.ExecSpec{Cmd: []string{guestBin, "init"}}, engine.Streams{Out: out, Err: errOut})
+	code, err := eng.Exec(ctx, dev.ID, engine.ExecSpec{Cmd: append([]string{guestBin}, command...)}, engine.Streams{Out: out, Err: errOut})
 	if err != nil {
 		return 0, err
 	}
@@ -155,6 +189,43 @@ func (a *app) runInit(ctx context.Context, env config.Environment, out, errOut i
 		return code, fmt.Errorf("the image of %q is older than this bh (bh-guest is missing or too old) — rebuild it with bh restart %s --rebuild", env.Name, env.Name)
 	}
 	return code, nil
+}
+
+// runInit runs init.sh in the running environment now. At the first boot of
+// a fresh home volume it runs by itself; this is for trying out an edit
+// without resetting the environment. Unlike at boot, a failure does not
+// stop the container.
+func (a *app) runInit(ctx context.Context, env config.Environment, out, errOut io.Writer) (int, error) {
+	return a.runGuest(ctx, env, out, errOut, "init")
+}
+
+// collectGarbage collects the garbage of the nix store in the running
+// environment now: old profile generations and the store paths nothing
+// refers to. It also happens by itself when an environment starts and the
+// last collection is over a week old; what is deleted, and that schedule,
+// are bh-guest's.
+func (a *app) collectGarbage(ctx context.Context, env config.Environment, out, errOut io.Writer) (int, error) {
+	return a.runGuest(ctx, env, out, errOut, "gc")
+}
+
+func (a *app) gc(ctx context.Context, args []string) error {
+	ref, err := oneEnv("gc", args)
+	if err != nil {
+		return err
+	}
+	_, env, err := a.localEnv("gc", ref)
+	if err != nil {
+		return err
+	}
+	// bh-guest reports what it does, and how much was freed, on stderr.
+	code, err := a.collectGarbage(ctx, env, a.stdout, a.stderr)
+	if err != nil {
+		return err
+	}
+	if code != 0 {
+		return exitCode(code)
+	}
+	return nil
 }
 
 func (a *app) initRun(ctx context.Context, args []string) error {

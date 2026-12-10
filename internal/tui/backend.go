@@ -132,6 +132,10 @@ type Backend interface {
 	SwitchForward(name, set string, on bool) error
 	RemoveForward(name, set string) error
 	RunInit(ctx context.Context, name string, progress io.Writer) error
+	// CollectGarbage collects the garbage of the nix store in the running
+	// environment (bh gc). freed is the last line it reported — how much
+	// went — for showing, and may be empty.
+	CollectGarbage(ctx context.Context, name string, progress io.Writer) (freed string, err error)
 	Open(ctx context.Context, name string) error // in VS Code
 	// OpenInClaude hands the environment to the Claude desktop app, which
 	// asks before it connects.

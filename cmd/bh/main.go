@@ -162,6 +162,10 @@ const usageText = `usage: bh [command] [arguments]
   logs <env> [--tail N] [--no-follow]
                       the output of both containers (follows; Ctrl-C ends)
   init <env>          run init.sh in the running environment now
+  gc <env>            collect the garbage of the nix store in the running
+                      environment now: old profile generations and what
+                      nothing refers to. It also happens when an environment
+                      starts and the last collection is over a week old
   root-shell <env>    a root shell in the running environment (full
                       privileges, for troubleshooting)
   gpu list            the CDI devices the Docker engine offers
@@ -236,6 +240,7 @@ func (a *app) run(ctx context.Context, args []string) int {
 		"remote":     a.remote,
 		"logs":       a.logs,
 		"init":       a.initRun,
+		"gc":         a.gc,
 		"root-shell": a.rootShell,
 		"gpu":        a.gpu,
 		"settings":   a.settings,

@@ -34,4 +34,10 @@ fi
 # marker is written only on success, so the next start retries.
 /usr/local/bin/bh-guest init --once
 
+# The nix store's garbage, when the last collection is over a week old
+# (bh-guest decides). It is not the boot's business: started from a subshell
+# that exits at once, it runs detached — sshd does not wait for it, the
+# container's init reaps it — and a failure shows only in the log.
+(/usr/local/bin/bh-guest gc --if-due &)
+
 exec /usr/sbin/sshd -D -e -f /etc/bulkhead/sshd_config

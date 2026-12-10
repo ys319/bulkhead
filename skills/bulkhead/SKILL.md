@@ -41,6 +41,8 @@ The environment's name is `hostname`.
 - `~/workspace` is deleted only by `bh destroy`.
 - Home is deleted by `bh reset --home`.
 - `/nix` is deleted by `bh reset`.
+- `/nix` is also garbage-collected when the environment starts, if the last collection is over a week old. To collect now: `bh-guest gc`.
+- A collection deletes every store path without a GC root. A devShell has none unless something makes one (nix-direnv does), so it downloads again.
 - Everything else (`/tmp`, `/etc`, `/usr/local`) is lost on restart.
 - Traffic to private ranges (10/8, 172.16/12, 192.168/16, 169.254/16) is dropped. Neither the host nor the LAN is reachable.
 - No Docker. If `bh-guest status` reports a socket, it is the host's real daemon: touch only what you were asked to.
@@ -108,7 +110,7 @@ Don't look for a workaround; give the user the exact command to run on the host.
 - Expired token: `bh token refresh <env>`.
 - Environment variable: `bh var set <env> NAME value`. Secret: `bh secret set <env> NAME`.
 - apt package: edit `dev.Dockerfile` (under `bh path <env>`), then `bh restart <env> --rebuild`.
-- Rebuild the nix store: `bh reset <env>`.
+- Rebuild the nix store: `bh reset <env>`. To only free space, `bh-guest gc` from inside is enough (`bh gc <env>` is the same from the host).
 
 Injected variables and tokens take effect in new shells.
 

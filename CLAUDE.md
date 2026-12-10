@@ -6,7 +6,7 @@ TS 版は隣の `../bulkhead-ts/`（退避済み。仕様・ADR・脅威モデ�
 - 仕様案: [docs/rewrite-spec-draft.md](docs/rewrite-spec-draft.md) — 決定・未決（§12）・進め方と
   **実機で未確認のもの**（§13）。
 - いまあるもの: 引数なしの TUI と、`create` / `configure` / `rename` / `up` / `down` /
-  `restart` / `list` / `status` / `ssh` / `open` / `forward` / `logs` / `init` / `root-shell` / `key` /
+  `restart` / `list` / `status` / `ssh` / `open` / `forward` / `logs` / `init` / `gc` / `root-shell` / `key` /
   `remote` / `gpu` / `settings` / `var` / `secret` / `token` / `doctor` / `completion` / `path` /
   `snapshot` / `rollback` / `export` / `import` / `archive` / `unarchive` / `reset` / `destroy` /
   `migrate` / `version`。まだ無いもの（`prune`、`--json`）は仕様案 §13。
@@ -51,6 +51,9 @@ TS 版は隣の `../bulkhead-ts/`（退避済み。仕様・ADR・脅威モデ�
   （reset の既定の段階が、home の中の決まったパスをイメージの内容へ戻す）。どれも確認つきで、
   rollback と archive は、頼りにするスナップショットを最後まで読み通してから消す（仕様案 §8）。
   migrate / undo / restart などほかの経路に足さない。移行の守り事は仕様案 §11。
+  nix ストアの片付け（`bh gc` と、起動時に1週間おきに走るもの）はこれに数えない — 中で
+  `bh-guest gc` が nix 自身に不要なものを消させるだけで、ボリュームを消すことも、中身を
+  入れ替えることもしない（仕様案 §8）。
 - ボリュームの中身を消すスクリプトをこの環境で走らせるテスト（`internal/engine` の
   `TestReplaceScriptOnDirectories` / `TestRestoreScriptOnDirectories`）は、既定では動かない
   （`BH_RUN_REPLACE_SCRIPT=1` を付けたときだけ）。ファイルを消すので、人が承知して動かす。

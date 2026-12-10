@@ -363,6 +363,17 @@ func (m *Model) maintenanceMenu(id, name string) *menu {
 					return m.backend.RunInit(m.ctx, name, progress)
 				})
 			}})
+			// No question first: it is what a start does by itself, and what
+			// goes comes back by download.
+			items = append(items, item{label: "Collect Garbage", run: func(m *Model) tea.Cmd {
+				return m.doThen("Collecting the garbage of the nix store in "+name, false, func(progress io.Writer) (string, string, error) {
+					freed, err := m.backend.CollectGarbage(m.ctx, name, progress)
+					if freed == "" {
+						freed = "garbage collected"
+					}
+					return freed, "", err
+				})
+			}})
 		}
 		if exists {
 			// The data can be read and replaced only while nothing uses it.

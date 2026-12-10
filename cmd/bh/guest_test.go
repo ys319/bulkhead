@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"io"
 	"os"
@@ -243,6 +244,54 @@ func TestInitRunsTheGuestHelper(t *testing.T) {
 	b.engine.ExecExit = 127
 	if err := b.fails(1, "init", "web"); !strings.Contains(err, "bh restart web --rebuild") {
 		t.Errorf("stale image: %s", err)
+	}
+}
+
+func TestGCRunsTheGuestHelper(t *testing.T) {
+	b := newBench(t)
+	b.ok("create", "web")
+	if err := b.fails(1, "gc", "web"); !strings.Contains(err, "not running") {
+		t.Errorf("stopped: %s", err)
+	}
+	b.ok("up", "web")
+	b.ok("gc", "web")
+	// As the developer user, like everything in the store; what is
+	// collected and how is the helper's.
+	if last := b.engine.Execs[len(b.engine.Execs)-1]; !slices.Equal(last.Cmd, []string{"/usr/local/bin/bh-guest", "gc"}) || last.User != "" || last.Privileged || last.TTY {
+		t.Errorf("exec = %+v", last)
+	}
+
+	// A failing collection is passed through; an image whose helper does
+	// not know the command is named.
+	b.engine.ExecExit = 1
+	b.fails(1, "gc", "web")
+	b.engine.ExecExit = 64
+	if err := b.fails(1, "gc", "web"); !strings.Contains(err, "bh restart web --rebuild") {
+		t.Errorf("stale image: %s", err)
+	}
+	if err := b.fails(2, "gc"); !strings.Contains(err, "gc") {
+		t.Errorf("no environment: %s", err)
+	}
+}
+
+func TestLastLine(t *testing.T) {
+	var passed bytes.Buffer
+	said := &lastLine{out: &passed}
+	if said.text() != "" {
+		t.Errorf("nothing written: %q", said.text())
+	}
+	for _, part := range []string{"bh-guest: collecting\nbh-guest: 3 store pa", "ths deleted, 1.20 MiB freed\n", "\n  \n"} {
+		said.Write([]byte(part))
+	}
+	if got := said.text(); got != "bh-guest: 3 store paths deleted, 1.20 MiB freed" {
+		t.Errorf("last line = %q", got)
+	}
+	said.Write([]byte("no line end"))
+	if got := said.text(); got != "no line end" {
+		t.Errorf("without a line end = %q", got)
+	}
+	if got := passed.String(); !strings.HasPrefix(got, "bh-guest: collecting\n") || !strings.HasSuffix(got, "no line end") {
+		t.Errorf("passed on: %q", got)
 	}
 }
 

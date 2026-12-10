@@ -191,6 +191,9 @@ func (f *fake) RemoveForward(name, set string) error {
 func (f *fake) RunInit(_ context.Context, name string, _ io.Writer) error {
 	return f.call("init %s", name)
 }
+func (f *fake) CollectGarbage(_ context.Context, name string, _ io.Writer) (string, error) {
+	return "12 store paths deleted, 3.40 MiB freed", f.call("gc %s", name)
+}
 func (f *fake) Open(_ context.Context, name string) error { return f.call("open %s", name) }
 func (f *fake) OpenInClaude(_ context.Context, name string) error {
 	return f.call("open-in-claude %s", name)
@@ -591,7 +594,7 @@ func TestEnvironmentMenuFollowsTheState(t *testing.T) {
 	s.backend.claude = false
 
 	s.pick("Maintenance")
-	if got, want := s.labels(), []string{"Root Shell", "Logs", "Edit Dockerfile", "Rebuild", "Rerun init.sh", "---", "Snapshot", "Roll back", "Archive"}; !slices.Equal(got, want) {
+	if got, want := s.labels(), []string{"Root Shell", "Logs", "Edit Dockerfile", "Rebuild", "Rerun init.sh", "Collect Garbage", "---", "Snapshot", "Roll back", "Archive"}; !slices.Equal(got, want) {
 		t.Errorf("maintenance, running: %q", got)
 	}
 	s.press("esc", "esc").onto("api").press("enter").pick("Maintenance")
@@ -603,6 +606,20 @@ func TestEnvironmentMenuFollowsTheState(t *testing.T) {
 	if got, want := s.labels(), []string{"Open shell", "---", "Configure", "Forwards", "Rename", "---", "Remove"}; !slices.Equal(got, want) {
 		t.Errorf("remote: %q", got)
 	}
+}
+
+func TestCollectGarbageSaysHowMuchWent(t *testing.T) {
+	s := start(t)
+	s.onto("web").press("enter").pick("Maintenance").pick("Collect Garbage")
+	s.called("gc web")
+	if s.top() != nil {
+		t.Errorf("a dialog is still open: %T", s.top())
+	}
+	s.shows("12 store paths deleted, 3.40 MiB freed")
+
+	s.backend.fail["gc"] = errors.New("the collection failed (exit status 1)")
+	s.press("enter").pick("Maintenance").pick("Collect Garbage")
+	s.shows("the collection failed")
 }
 
 func TestStartAndStopRunBehindABusyDialog(t *testing.T) {

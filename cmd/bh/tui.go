@@ -230,6 +230,20 @@ func (b backend) RunInit(ctx context.Context, name string, progress io.Writer) e
 	return err
 }
 
+func (b backend) CollectGarbage(ctx context.Context, name string, progress io.Writer) (string, error) {
+	_, env, err := b.a.localEnv("gc", name)
+	if err != nil {
+		return "", err
+	}
+	// The last thing bh-guest says is how much was freed.
+	said := &lastLine{out: progress}
+	code, err := b.a.collectGarbage(ctx, env, said, said)
+	if err == nil && code != 0 {
+		err = fmt.Errorf("the collection failed (exit status %d)", code)
+	}
+	return strings.TrimPrefix(said.text(), "bh-guest: "), err
+}
+
 func (b backend) Open(ctx context.Context, name string) error {
 	return b.openIn(ctx, name, inVSCode)
 }

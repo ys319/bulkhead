@@ -12,13 +12,21 @@
 # temporary directory; inside the container it is unset.
 set -eu
 
-VERSION=2
+VERSION=3
 ROOT="${BULKHEAD_GUEST_ROOT:-}"
 GITHUB_DIR="$ROOT/etc/bulkhead/github"
 TOKENS_DIR="$ROOT/etc/bulkhead/tokens"
 INIT_SCRIPT="$ROOT/etc/bulkhead/init.sh"
 INIT_MARKER="${HOME:-/home/developer}/.config/bulkhead/initialized"
 DOCKER_SOCKET="$ROOT/var/run/docker.sock"
+# When the nix store's garbage was last collected: the time of this file. It
+# is in the nix volume, so it goes with the store on bh reset and no snapshot
+# carries it.
+GC_MARK="$ROOT/nix/.bh-gc"
+# Days between two collections at boot, and how old a profile generation is
+# before it goes (the current one always stays).
+GC_EVERY_DAYS=7
+GC_KEEP_DAYS=14
 
 # Exit status for unknown subcommands / bad arguments. The host maps it (and
 # 127 = bh-guest missing) to "the image is older than bh — rebuild".
@@ -32,6 +40,9 @@ Usage: bh-guest <command> [args]
 
   init [--once]      Run init.sh (--once: skip when it already completed on
                      this home volume — the entrypoint's first-boot path)
+  gc [--if-due]      Collect garbage in the nix store (--if-due: skip when
+                     the last collection is under a week old — the
+                     entrypoint's path)
   git-helper <op>    git credential helper (git appends get / store / erase)
   token <service>    Print the service's token, read-only (services: github)
   env                Shell exports for /etc/zsh/zshenv (GH_TOKEN and the
@@ -190,6 +201,41 @@ cmd_init() {
   say "init.sh finished"
 }
 
+# ---- gc (the nix store) ----
+
+# What goes: profile generations older than GC_KEEP_DAYS, and every store
+# path that no GC root reaches — a devShell that nothing roots among them
+# (it is downloaded again when next used).
+cmd_gc() {
+  due=""
+  case "${1:-}" in
+    "") ;;
+    --if-due) due=1 ;;
+    *) usage_error ;;
+  esac
+  [ $# -le 1 ] || usage_error
+  if [ -n "$due" ] && [ -n "$(find "$GC_MARK" -mtime "-$GC_EVERY_DAYS" 2> /dev/null)" ]; then
+    return 0
+  fi
+  say "collecting garbage in the nix store (profile generations older than $GC_KEEP_DAYS days, and what nothing refers to)"
+  log=$(mktemp)
+  status=0
+  # zsh so ~/.zshenv applies (nix on PATH), as for init.sh.
+  zsh -c "nix-collect-garbage --delete-older-than ${GC_KEEP_DAYS}d" > "$log" 2>&1 || status=$?
+  # One line for each deleted path would be thousands; the rest is short and
+  # ends with how much was freed.
+  grep -v "^deleting '" "$log" | while IFS= read -r line; do
+    say "$line"
+  done
+  rm -f "$log"
+  if [ "$status" -ne 0 ]; then
+    say "nix-collect-garbage failed (exit status $status)"
+    return 1
+  fi
+  # Only after a collection that worked, so that the next start tries again.
+  : > "$GC_MARK"
+}
+
 # ---- git credential helper (ADR 0036) ----
 
 cmd_git_helper() {
@@ -342,6 +388,7 @@ command="$1"
 shift
 case "$command" in
   init) cmd_init "$@" ;;
+  gc) cmd_gc "$@" ;;
   git-helper) cmd_git_helper "$@" ;;
   token) cmd_token "$@" ;;
   env) cmd_env "$@" ;;

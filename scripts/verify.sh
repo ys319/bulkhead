@@ -161,12 +161,20 @@ IMAGE_PATH=/usr/local/bin:/usr/bin:/bin
 check "everyday tools are in the image" dev env PATH=$IMAGE_PATH sh -c 'for c in rg fd jq xxd less tree file unzip zip bzip2 zstd python3 make patch wget rsync ss nc nano vi gh; do command -v "$c" >/dev/null || { echo "missing: $c"; exit 1; }; done'
 check "fd runs under the name people type" dev env PATH=$IMAGE_PATH fd --version
 check "gh is upstream's, not Debian's 2.46" dev env PATH=$IMAGE_PATH sh -c 'gh --version | awk "NR == 1 { print; split(\$3, v, \".\"); exit !(v[1] * 1000 + v[2] > 2046) }"'
-check "git opens nano when no editor is set" dev env -u EDITOR -u VISUAL -u GIT_EDITOR PATH=$IMAGE_PATH sh -c 'e=$(git var GIT_EDITOR) && p=$(readlink -f "$(command -v "$e")") && echo "$e -> $p" && [ "${p##*/}" = nano ]'
+# TERM: with a dumb terminal (docker exec sets none) git names no editor.
+check "git opens nano when no editor is set" dev env -u EDITOR -u VISUAL -u GIT_EDITOR TERM=xterm PATH=$IMAGE_PATH sh -c'e=$(git var GIT_EDITOR) && p=$(readlink -f "$(command -v "$e")") && echo "$e -> $p" && [ "${p##*/}" = nano ]'
 
 echo "-- bh-guest --"
 check "bh-guest installed (root-owned, 755)" dev zsh -c '[ "$(stat -c %U:%a /usr/local/bin/bh-guest)" = root:755 ] && bh-guest --version'
 check "no GH_TOKEN without a token" dev zsh -c '[ -z "${GH_TOKEN:-}" ]'
 check "/etc/gitconfig routes github.com to bh-guest" dev zsh -c '[ "$(git config --system --get credential.https://github.com.helper)" = "/usr/local/bin/bh-guest git-helper" ]'
+
+echo "-- nix store garbage --"
+# The entrypoint starts the collection detached; in a fresh store it is over
+# in a moment.
+check "the first start collected garbage (the mark is in the nix volume)" dev sh -c 'for i in 1 2 3 4 5 6 7 8 9 10; do [ -f /nix/.bh-gc ] && exit 0; sleep 1; done; exit 1'
+check "bh gc collects now and says how much went" bash -c "\"$BH\" gc $NAME 2>&1 | grep -q 'store paths deleted'"
+check "the collection left nix working" dev zsh -c 'nix eval --expr 1+1'
 
 echo "== down / up keeps the containers and the gate =="
 id_holder=$(docker inspect -f '{{.Id}}' "$HOLDER")

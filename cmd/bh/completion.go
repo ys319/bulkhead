@@ -358,6 +358,7 @@ var completedCommands = []commandSpec{
 	{name: "logs", about: "follow the output of both containers", args: []argument{awakeEnvs},
 		flags: []flagSpec{valued("--tail", nil), plain("--no-follow"), plain("--timestamps")}},
 	{name: "init", about: "run init.sh in the running environment", args: []argument{awakeEnvs}},
+	{name: "gc", about: "collect the garbage of the nix store", args: []argument{awakeEnvs}},
 	{name: "root-shell", about: "root shell in the running dev container", args: []argument{awakeEnvs}},
 	{name: "gpu", about: "the GPU devices of the engine", subs: []commandSpec{{name: "list", about: "list the CDI devices"}}},
 	{name: "settings", about: "what holds for all environments of this machine",
