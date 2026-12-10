@@ -11,6 +11,43 @@ RUN apt-get update \
         openssh-server ca-certificates curl git zsh xz-utils libatomic1 \
     && rm -rf /var/lib/apt/lists/*
 
+# Everyday tools, so that nobody sets up a package manager of their own just
+# to have them (people and coding agents reach for the same ones):
+#   search: ripgrep, fd-find       data: jq, xxd       look: less, tree, file
+#   archives: unzip, zip, bzip2, zstd (tar, gzip and xz are already there)
+#   scripts and builds: python3 (no pip), make, patch
+#   transfer: wget, rsync          ports: iproute2 (ss), netcat-openbsd (nc)
+#   editors: nano (Debian's `editor`, so what git opens), vim-tiny (`vi`)
+# No C compiler: a project that needs one brings it in its flake devShell.
+# Debian calls fd's binary fdfind; the link gives it the name people type.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends \
+        ripgrep fd-find jq xxd less tree file \
+        unzip zip bzip2 zstd \
+        python3 make patch \
+        wget rsync iproute2 netcat-openbsd \
+        nano vim-tiny \
+    && rm -rf /var/lib/apt/lists/* \
+    && ln -s /usr/bin/fdfind /usr/local/bin/fd
+
+# gh from GitHub's own apt repository — the Debian steps of
+# https://github.com/cli/cli/blob/trunk/docs/install_linux.md, with curl for
+# wget. trixie's own gh is 2.46 (March 2024). The keyring is pinned by the
+# checksum that document publishes, so a swapped key fails the build. The
+# version is not pinned: the repository carries only the latest release, so
+# gh is trusted the way Debian's packages are, by signature.
+ARG GH_KEYRING_SHA256=6084d5d7bd8e288441e0e94fc6275570895da18e6751f70f057485dc2d1a811b
+RUN install -d -m 755 /etc/apt/keyrings \
+    && curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg \
+        -o /etc/apt/keyrings/githubcli-archive-keyring.gpg \
+    && echo "${GH_KEYRING_SHA256}  /etc/apt/keyrings/githubcli-archive-keyring.gpg" | sha256sum -c - \
+    && chmod 644 /etc/apt/keyrings/githubcli-archive-keyring.gpg \
+    && echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/githubcli-archive-keyring.gpg] https://cli.github.com/packages stable main" \
+        > /etc/apt/sources.list.d/github-cli.list \
+    && apt-get update \
+    && apt-get install -y --no-install-recommends gh \
+    && rm -rf /var/lib/apt/lists/*
+
 # grml's zsh config, system-wide (replaces Debian's zsh-common zshrc). Not
 # packaged in trixie, so fetch the release tag and pin by checksum — a bad
 # download fails the build, never the runtime. Local customisation goes to

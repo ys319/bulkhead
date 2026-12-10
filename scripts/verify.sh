@@ -155,6 +155,13 @@ check "login shell is zsh" dev bash -c 'getent passwd developer | grep -q :/usr/
 check "grml zshrc active in interactive zsh" dev zsh -i -c 'test -n "$GRML_OSTYPE"'
 check "nix on PATH without USER set (plain exec path)" dev zsh -c 'nix --version'
 check "nix flakes + nix-command enabled" dev zsh -c 'nix eval --expr 1+1'
+# The image's own tools: a PATH without home and /nix, so that what a user
+# installed there does not stand in for them.
+IMAGE_PATH=/usr/local/bin:/usr/bin:/bin
+check "everyday tools are in the image" dev env PATH=$IMAGE_PATH sh -c 'for c in rg fd jq xxd less tree file unzip zip bzip2 zstd python3 make patch wget rsync ss nc nano vi gh; do command -v "$c" >/dev/null || { echo "missing: $c"; exit 1; }; done'
+check "fd runs under the name people type" dev env PATH=$IMAGE_PATH fd --version
+check "gh is upstream's, not Debian's 2.46" dev env PATH=$IMAGE_PATH sh -c 'gh --version | awk "NR == 1 { print; split(\$3, v, \".\"); exit !(v[1] * 1000 + v[2] > 2046) }"'
+check "git opens nano when no editor is set" dev env -u EDITOR -u VISUAL -u GIT_EDITOR PATH=$IMAGE_PATH sh -c 'e=$(git var GIT_EDITOR) && p=$(readlink -f "$(command -v "$e")") && echo "$e -> $p" && [ "${p##*/}" = nano ]'
 
 echo "-- bh-guest --"
 check "bh-guest installed (root-owned, 755)" dev zsh -c '[ "$(stat -c %U:%a /usr/local/bin/bh-guest)" = root:755 ] && bh-guest --version'

@@ -1,6 +1,6 @@
 ---
 name: bulkhead
-description: Ground rules for working inside, or on the host of, bulkhead (`bh`), a Docker-isolated dev sandbox. If `/usr/local/bin/bh-guest` exists you are inside one — no sudo, no apt, tools go into the home-manager config at `~/workspace/tooling`. Read this whenever `/usr/local/bin/bh-guest` exists and the task involves dev environment setup, installing tools, "command not found", home-manager / Nix, Node or Vite+, git name and email, git push or gh auth errors, or ports / hosts that cannot be reached, even if the user never says bulkhead. Also for bulkhead or bh itself, e.g. `bh forward`, `bh token`, `bh reset`.
+description: Ground rules for working inside, or on the host of, bulkhead (`bh`), a Docker-isolated dev sandbox. If `/usr/local/bin/bh-guest` exists you are inside one — no sudo, no apt; the image already has the everyday tools (rg, fd, jq, gh, python3, make), and what it lacks comes from a flake devShell or home-manager, not from apt. Read this whenever `/usr/local/bin/bh-guest` exists and the task involves dev environment setup, installing tools, "command not found", home-manager / Nix, Node or Vite+, git name and email, git push or gh auth errors, or ports / hosts that cannot be reached, even if the user never says bulkhead. Also for bulkhead or bh itself, e.g. `bh forward`, `bh token`, `bh reset`.
 ---
 
 # bulkhead
@@ -31,7 +31,10 @@ The environment's name is `hostname`.
 ## Inside: ground rules
 
 - User is `developer`. No sudo. `apt-get install` fails; don't try.
-- The image has only git, curl, zsh, ssh and Nix. No `less`, `jq`, `unzip`, `make`, `python3`, or any editor.
+- The image has git, gh, curl, wget, rsync, zsh, ssh and Nix.
+- It also has `rg`, `fd`, `jq`, `xxd`, `less`, `tree`, `file`, `unzip`, `zip`, `bzip2`, `zstd`, `python3` (no pip), `make`, `patch`, `ss`, `nc`, `nano` and `vi`.
+- It has no C compiler, no `tmux` and no `lsof`.
+- If one of the listed tools is missing, the host's `bh` is older than this list. Tell the user: after updating `bh`, `bh restart <env>` builds the new image.
 - `~/.zshenv` belongs to the image and puts Nix on PATH. Never let home-manager manage it (no `programs.zsh`).
 - Interactive shell config goes in `~/.zshrc.local`.
 - Command not found? Try `zsh -ic '…'`.
@@ -44,9 +47,10 @@ The environment's name is `hostname`.
 
 ## Inside: where tools go
 
-- Everyday tools and git config → `~/workspace/tooling` (home-manager).
-- Tools for one project → that repo's flake devShell.
+- Everyday tools → already in the image. Don't set up a package manager just to have them.
+- Tools for one project → that repo's flake devShell. A C compiler or Rust goes there too.
 - Node → Vite+.
+- An everyday tool the image lacks, wanted in every project → `~/workspace/tooling` (home-manager). Create it only then, not up front.
 - Anything needing root (apt) → the host's `dev.Dockerfile`. Ask the user.
 
 No `nix profile install`: a reset wipes it and nothing records what was there.
@@ -62,8 +66,7 @@ It lives in workspace because no reset deletes that.
 - For that, the flake exposes home-manager under `packages`. The same command then works on an empty nix store.
 - Some shells have no `USER`; `apply.sh` sets it from `id -un`.
 - Before creating it, look for `~/workspace/*/home.nix`. If a config exists elsewhere, don't make a second one.
-- Start with ripgrep, fd, jq, less, tree, file, unzip, zip, git, gh (`git_protocol = https`).
-- Add the rest when needed, not up front.
+- Put in only what the image lacks, when it is needed.
 
 After `bh reset`, home keeps dangling links. `apply.sh` restores them; on a collision use `-b bak`.
 
@@ -74,6 +77,7 @@ The user edits init.sh.
 ### git name and email
 
 - If `git config --global user.email` is already set, keep it.
+- Set them with `git config --global`. If home-manager manages git (`~/.config/git/config` is a link into `/nix`), change it there instead.
 - `noreply` means `<ID>+<username>@users.noreply.github.com`.
 - Get the ID with `gh api users/<username> --jq .id`.
 - If `owner:` in `bh-guest status` differs from the username setting, ask which identity to commit as.
@@ -81,7 +85,6 @@ The user edits init.sh.
 
 ### Worth adding
 
-- An editor. The image has none, so `git rebase -i` stalls.
 - tmux, delta, uv, nixfmt.
 - direnv with nix-direnv. Put the hook in `~/.zshrc.local`.
 - docker-client, only where the socket is mounted.

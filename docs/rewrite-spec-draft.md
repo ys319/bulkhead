@@ -1180,6 +1180,7 @@ doctor が何も出さない / `bh token set` が新しいシェルに届き `re
 
 | 対象 | 確かめること |
 | --- | --- |
+| 基底イメージの道具 (手) | **実機では未確認**（ここには Docker が無く、イメージをビルドしていない。パッケージ名は Debian 13.8 の一覧と突き合わせただけ）。amd64 と arm64 でビルドが通ること / trixie の apt が gh のリポジトリの署名を受け入れること / `scripts/verify.sh` の「shell & toolchain」に足した4項目（道具がそろっている・`fd` で動く・gh が Debian の 2.46 でない・エディタの指定が無いとき git が nano を開く）/ 既存の環境で、bh を更新して `bh restart` すると道具が見えること |
 | 上の修正 (手) | `bh open` が新しいウィンドウを開く / TUI の Logs から Ctrl-C で TUI へ戻る / 失敗した ssh の後で Enter を待つ / `HostKeyAlias` つきの項目で VS Code Remote SSH がつながる / メニューの幅 / 下段の並び（メッセージ → 操作説明） |
 | open --in claude (手) | **実機では未確認**（ここにはデスクトップが無い。リンクの形は公式文書の例と突き合わせただけ）。`bh open <env> --in claude` で Claude Desktop（v2.110.0 以降）に確認のダイアログが出て、`bulkhead-<env>` と `/home/developer/workspace` が入っていること / 既に同じ接続を登録しているときは「それを使うか」になること / つながること / TUI に「Open in Claude」が出ること / Claude Desktop が無い Mac で失敗が伝わること。Windows は未確認 |
 | shm-size (済) | **2026-11-25 に通過**（ユーザー、Mac）: TUI の Reboot の後、環境の中の `df` で `/dev/shm` が増えているのを確認 |
@@ -1243,8 +1244,9 @@ TS 版と違うところ（移植で変えたもの）:
 ## 14. 開発環境（flake.nix の devShell）
 
 プロジェクトの道具はリポジトリの `flake.nix` に置き、利用者の home-manager には載せない。
-役割分担は bulkhead 自身の方針（システム = dev.Dockerfile、利用者 = init.sh、日々の道具 = Nix）の
-延長で、**プロジェクトごとの道具 = そのリポジトリの devShell**。
+役割分担は bulkhead 自身の方針（システムと日々の道具 = イメージ（基底と dev.Dockerfile）、
+利用者 = init.sh、イメージに無い道具 = Nix — §15-F）の延長で、
+**プロジェクトごとの道具 = そのリポジトリの devShell**。
 
 ```nix
 {
@@ -1372,6 +1374,18 @@ Go 1.26.11 で修正済み）。flake.lock の nixpkgs が新しい Go を持て
   手元でビルド済みの holder イメージを使い回す。
 - apt のパッケージは版を固定していない（Debian のアーカイブ署名を信頼している）。
   snapshot.debian.org で日付を固定する案は、保守の手間との兼ね合いで未決（§12-8）。
+- **日々の道具は dev の基底イメージに apt で入れる**（決定 2026-12-10、ユーザー）: ripgrep・
+  fd-find（Debian での名前は `fdfind` — `fd` でも呼べるようにリンクを置く）・jq・xxd・less・
+  tree・file・unzip・zip・bzip2・zstd・python3（pip なし）・make・patch・wget・rsync・
+  iproute2・netcat-openbsd・nano・vim-tiny・gh。それまでは環境ごとに home-manager の構成を
+  作って入れていたので、同じ道具のために nix ストアが環境の数だけ膨らんでいた（ある環境の
+  実測で、道具一式が 1.2 GiB）。イメージの層なら環境の間で共有され、イメージを作り直せば
+  既存の環境にも届く（最初の一度だけボリュームへ写される Nix の中身とは違う）。
+  C コンパイラは入れない（要るプロジェクトは devShell で持つ）。イメージの増分は約 105 MB。
+- **gh は GitHub の apt リポジトリから入れる**（Debian trixie の gh は 2.46 — 2024-03 の版）。
+  鍵のファイルは sha256 で固定する（値は gh の導入手順の文書が載せているもの）。**版は固定
+  できない** — リポジトリには最新の版しか置かれない。Debian のパッケージと同じく署名を
+  信頼し、ビルドした日によって入る版が変わる点も同じ。
 - 埋め込んだ `containers/` のハッシュをイメージのタグにする（§10）ので、「このバイナリが
   作ったイメージか」は名前で分かる。
 
