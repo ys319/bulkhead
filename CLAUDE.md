@@ -119,3 +119,17 @@ The flake only sees files that git tracks — `git add -N` new files first.
   dependencies are reused and the build fails).
 - Do not use `go run <external>@latest` / `go install <external>@latest`.
 - Code that touches Docker stays inside `internal/engine`.
+
+## Language
+
+Everything in this repository is written in English: documents, comments, commit messages,
+release notes, and what bh prints. Japanese stays only as test data that is there to be
+non-ASCII (a file name in a snapshot, a value passed to an environment).
+`docs/rewrite-spec-draft.md` is still in Japanese; translating it is a piece of work of its own.
+
+- README and the other documents: the tone of a personal project — reasonably formal, not
+  stiff.
+- Release notes: the layout common in open-source projects, with emoji headings (`✨ New`,
+  `🔧 Changes`, `⚠️ Upgrade notes`, `📦 Downloads`, `🚧 Known limitations`, and the
+  `Full Changelog` link at the end). Follow the previous release. The workflow only drafts the
+  release; the notes are written into the draft before it is published.
