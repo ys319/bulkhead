@@ -317,7 +317,7 @@ volumes.
 | Operations | `set` / `unset` / `list` | `set` / `remove` / `list` | `set` / `refresh` / `remove` / `list` |
 | Where it is kept | env.json (carried along by a `create --from` copy) | `secrets.json` (0600; carried by neither copies nor snapshots) | `tokens.json` (0600; likewise not carried) |
 | Is the value shown | yes | no | no |
-| destroy / archive | goes with the settings | goes | revoked, for services that can revoke |
+| destroy / archive | destroy: goes with the settings. archive: stays | destroy: goes. archive: stays | revoked, for services that can revoke |
 
 Inside the environment, all three arrive as **environment variables** (from the next new shell;
 a shell that is already running keeps the old values). A token also has a per-service receiving
@@ -667,12 +667,13 @@ destroy). They are never deleted automatically.
   `snapshot remove`. doctor looks at that file instead of the containers (a fail if it is
   missing). The hostkeys volume and the port assignment remain, so the ssh identity does not
   change when the environment comes back.
-- **Archiving revokes the GitHub token** (decided 2026-11-13 — a sleeping environment does not
-  keep a usable credential). It is revoked after the Docker side has been removed, and the
-  record is deleted too. If GitHub does not respond, the record is kept with a warning, and
-  `bh github revoke` can retry. While archived, `bh github set` / `bh token set` / `remove` are
-  refused (there is no volume to put them into). Other tokens (Hugging Face and so on) stay in
-  the records and go into the volume at the `bh up` after unarchiving.
+- **Archiving revokes the environment's tokens** (decided 2026-11-13 — a sleeping environment
+  does not keep a usable credential). That means the tokens of every service that can revoke:
+  GitHub and Hugging Face (§7). They are revoked after the Docker side has been removed, and
+  their records are deleted too. If the service does not respond, the record is kept with a
+  warning, and `bh token remove <env> <service>` can retry. While archived, `bh token set` /
+  `refresh` and `bh secret set` / `remove` are refused (there is no volume to put them into).
+  Secrets and variables are kept and go into the volume at the `bh up` after unarchiving.
 - TUI: Snapshot / Roll back / Archive under Maintenance, and Unarchive for an archived
   environment.
 
@@ -915,8 +916,9 @@ works in either direction, through the environment's SSH connection (`ssh -N -L 
   eval and as a file in fpath). The build and the completions were checked on Linux (aarch64).
   **`nix build` has never been tried on macOS** — the tests that run during the build (`cmd/bh`)
   would also be running on a Mac for the first time.
-- **The build path is the remaining issue** (§12-2). Building images is the one thing that is
-  heavy to do through the API directly.
+- **The build path was the remaining issue** (§12-2 — settled on 2026-11-13: the docker CLI is
+  called, for builds only). Building images is the one thing that is heavy to do through the API
+  directly.
 
 ### GitHub Actions (2026-11-18)
 
@@ -950,15 +952,17 @@ code (it only receives the artifacts).
   cgo, with `-trimpath` and `-buildvcs=false`, and passes the version and the commit with `-X`.
   The workflow and a local build use the same script. Building twice on the same machine was
   confirmed to give matching hashes.
-- **Go is upstream's**: `actions/setup-go` reads `toolchain go1.26.10` from go.mod (aligned with
-  the devShell's version. Raising it follows the same procedure as raising a dependency — §15).
+- **Go is upstream's**: `actions/setup-go` reads the `toolchain` line of go.mod — `go1.26.10`
+  for v0.1.0 and v0.2.0 (the devShell's version at the time), `go1.27.5` since v0.3.0 (one patch
+  release ahead of the devShell — §14). Raising it follows the same procedure as raising a
+  dependency (§15).
   **What is built with the devShell's Go (the nixpkgs build) does not match the released
   binaries** — a nixpkgs patch embeds paths such as `/nix/store/…-iana-etc` in the binaries for
   Linux and macOS (no path is embedded in the Windows ones, but the bytes did not match either).
   The `dist/` binaries that had been handed over by hand until then were like that. To rebuild
-  the released binaries and compare, run the script with Go 1.26.10 from go.dev. Under nixpkgs'
-  `GOTOOLCHAIN=local` the toolchain line is ignored, so the flake build is not affected
-  (`vendorHash` does not change either).
+  the released binaries and compare, run the script with the Go from go.dev that the `toolchain`
+  line names at that tag. Under nixpkgs' `GOTOOLCHAIN=local` the toolchain line is ignored, so
+  the flake build is not affected (`vendorHash` does not change either).
 - **The actions** are GitHub's own (`actions/*`) only, pinned by commit SHA. setup-go is v7.0.0,
   avoiding v7.1.0, which had come out the day before (the waiting period of §15-B). The release
   is created with the `gh` that is on the runner; no outside action is added. No cache is used
@@ -1484,7 +1488,7 @@ and `bh up` stops at dev's bind. `bh up` does get as far as building the images.
 | Release (done) | **v0.1.0 was published on 2026-11-18** (the tag is at `9ad2522`). The draft had the six binaries and `SHA256SUMS` attached / downloaded, they pass `sha256sum --check` / all six pass `gh attestation verify --signer-workflow …/release.yaml --source-ref refs/tags/v0.1.0`, and an unrelated file fails / the downloaded linux-arm64 identifies itself as `bh 0.1.0 (9ad2522, linux/arm64)` / no `/nix/store` paths are in it / after publication the same files download from `releases/latest/download/…` |
 | Release v0.2.0 (done) | **Published on 2026-11-25** (the tag is at `c287abf`. `bh forward` and `bh settings`). Before that, `ci` passed on the three operating systems — **it was the first time the file-lock tests (`flock` / `LockFileEx`) ran on macOS and Windows**. The same checks as for v0.1.0: the six binaries match `SHA256SUMS` / all six pass `gh attestation verify --signer-workflow …/release.yaml --source-ref refs/tags/v0.2.0`, and an unrelated file fails / the downloaded linux-arm64 identifies itself as `bh 0.2.0 (c287abf, linux/arm64)` / no `/nix/store` paths are in it / after publication the same files download from `releases/latest/download/…` |
 | Release v0.3.0 (done) | **Published on 2026-12-12** (the tag is at `9fbb12b`. `bh gc` and the cleanup at start, the tools in the base image, the dependency updates). `ci` and `release` passed on the three operating systems with Go 1.27.5 (the first release on the 1.27 line). The same checks as for v0.2.0: the six binaries match `SHA256SUMS` / all six pass `gh attestation verify --signer-workflow …/release.yaml --source-ref refs/tags/v0.3.0`, and an unrelated file, and giving the tag as `v0.2.0`, both fail / the downloaded linux-arm64 identifies itself as `bh 0.3.0 (9fbb12b, linux/arm64)` / no `/nix/store` or `/home/runner` paths are in it / after publication the same seven files download from `releases/latest/download/…` without a token. In addition: all six were built with go1.27.5 and contain Bubble Tea v2.2.0 and otel v1.47.0 (`go version -m`) |
-| Release (hand) | **that a downloaded Windows binary runs on a real machine** (what passed on CI goes only as far as the tests with the fake Engine — see the Windows row of this table). That a rebuild with upstream Go 1.26.10 matches the hashes of the released binaries (what was built with the devShell's Go did not match, the Windows ones included — as expected). The repository settings (restricting actions, protecting tags, forbidding the replacement of releases — replacement is possible as things stand) are in §10 |
+| Release (hand) | **that a downloaded Windows binary runs on a real machine** (what passed on CI goes only as far as the tests with the fake Engine — see the Windows row of this table). That a rebuild with upstream Go — the version of the `toolchain` line at the tag: 1.26.10 for v0.1.0 and v0.2.0, 1.27.5 for v0.3.0 — matches the hashes of the released binaries (what was built with the devShell's Go did not match, the Windows ones included — as expected). The repository settings (restricting actions, protecting tags, forbidding the replacement of releases — replacement is possible as things stand) are in §10 |
 | Windows (hand) | connecting to the named pipe, the bind of `init.sh` (a path with a drive letter; doctor's comparison too), root-shell, the TUI |
 | Snapshots (hand) | Snapshot / Roll back / Archive / Unarchive in the TUI. The time taken on a large workspace. Revocation of the GitHub token on archive (with a real token) |
 | reset (hand) | the two levels of Reset in the TUI |
@@ -1493,8 +1497,9 @@ and `bh up` stops at dev's bind. `bh up` does get as far as building the images.
 A request to take in when redesigning (2026-11-13):
 
 - **Refreshing a GitHub token.** A flow is needed for reissuing a token that is already set, with
-  the same specification (preset, owner, repositories). Today the only way is to redo
-  `bh github set` from the beginning. To be decided together with the redesign of §6 and §7.
+  the same specification (preset, owner, repositories). At the time the only way was to redo
+  `bh github set` from the beginning. Done with the redesign of §7: `bh token refresh` (passed
+  by hand on 2026-11-14 — the table above).
 
 
 **Wording to straighten out (2026-11-25, pointed out by the maintainer — not started yet)**: the
@@ -1508,9 +1513,9 @@ TUI is "Recreate the containers and start again?", with both words in one dialog
 change the command name `bh restart` (if so, completion, help and the README too).
 
 Remaining: `prune` / `--json` (once its shape is decided — the TypeScript version's shape
-contains compose coordinates and cannot be carried over as it is) / automatic builds to
-Releases / the redesign of §6 and §7 / deciding the build path (§12-2) / measuring the behavior
-when the restart policy brings containers back automatically.
+contains compose coordinates and cannot be carried over as it is) / unifying the handover (§6 —
+§7 was redesigned on 2026-11-13) / measuring the behavior when the restart policy brings
+containers back automatically.
 
 Where it differs from the TypeScript version (what the port changed):
 
@@ -1527,7 +1532,7 @@ Where it differs from the TypeScript version (what the port changed):
   about "drift between the build and the checkout" was replaced by a warn for when the image
   differs from what the current bh builds.
 - Issuing a GitHub token from the TUI chooses only the preset (changing the owner and the expiry
-  is the CLI's `bh github set --owner / --days`).
+  is the CLI's `bh token set <env> github <preset> --owner / --days`).
 - There is no selection when the environment name is left out (the CLI asks nothing. Completion
   offers the candidates for arguments).
 
@@ -1583,13 +1588,15 @@ have = Nix — §15-F):
 - nixpkgs is the only input (no helper flakes such as flake-utils — every added input is one
   more party to trust). `flake.lock` is committed, and the tools' versions are pinned there.
 - It is used as `nix develop` (interactive) or `nix develop --command go test ./...` (one-off).
-  CI uses the same devShell too, so that the tools locally and on CI are the same.
+  CI does not use the devShell: `ci.yaml` and `release.yaml` set up upstream Go with
+  `actions/setup-go`, at the version of the `toolchain` line (§10. The plan at first was for CI
+  to use the same devShell).
 - The excerpt above is the devShell only. The repository's flake.nix also has `packages.default`
   (`buildGoModule` + `vendorHash`), and `nix build` produces `result/bin/bh` (§15-A, §15-D).
   capslock was also added to the devShell as an inspection tool. Nix users can install directly
   from the flake.
-- There is no Nix on Windows (apart from WSL). The Windows binaries are cross-built from the
-  devShell.
+- There is no Nix on Windows (apart from WSL). The Windows binaries are cross-built: on a Linux
+  runner for a release (§10), from the devShell for a local build.
 - The editor runs outside the devShell, so something has to be done for it to find gopls
   (§12-9).
 
@@ -1649,15 +1656,16 @@ individual cannot read every diff of the dependencies).
 | Means | What it tells | State |
 | --- | --- | --- |
 | **Socket** (GitHub App) | known malicious packages and suspicious behavior in a dependency change | Go support became generally available in 2025-04. Whether PR scanning works for Go is to be checked when it is installed. The free tier of Socket Firewall does not support Go |
-| **capslock** (Google) | the "capabilities" a package has (network, files, starting processes, unsafe and so on). **It can diff between versions** — it mechanically catches "a display library suddenly started reaching the network" | added to the devShell (0.3.2). Checked as far as running it on bh and getting the list of capabilities. Saving a baseline and looking at the diff on CI is not implemented (the result differs per OS) |
+| **capslock** (Google) | the "capabilities" a package has (network, files, starting processes, unsafe and so on). **It can diff between versions** — it mechanically catches "a display library suddenly started reaching the network" | added to the devShell (0.3.2 at first, 0.3.4 since 2026-12-11 — §14). Checked as far as running it on bh and getting the list of capabilities, and used by hand to compare before and after the update of 2026-12-11 (below). Saving a baseline and looking at the diff on CI is not implemented (the result differs per OS) |
 | **govulncheck** | known vulnerabilities, with the paths that actually call them | added to the devShell. The result of a run is below |
 | GitHub's dependency review | the dependencies a PR adds or removes, and their known vulnerabilities | not set up |
 | A person reads | for updates of direct dependencies: the changelog and the diff between releases | practice |
 
 The result of a trial run of govulncheck (2026-11-12): one finding in the standard library of
 Go 1.26.10 (GO-2026-6859 — a problem on the HTTP/1 server side, and bh uses it only as a
-client. Fixed in Go 1.26.11). It goes away once the nixpkgs in flake.lock has a newer Go. Known
-vulnerabilities in the dependency modules: 0.
+client. Fixed in Go 1.26.11). Known vulnerabilities in the dependency modules: 0. The finding
+was expected to go away once the nixpkgs in flake.lock had a newer Go, and it did with the move
+to nixos-26.11 on 2026-12-11 (what a run reports since then is at the end of the update below).
 
 **The update of 2026-12-11** (in one batch before the release). Only what there was a reason to
 raise was raised; direct dependencies without known problems (moby's api and client, x/crypto,
@@ -1699,7 +1707,9 @@ x/sys, x/term) were left where they were. The wait is 7 days.
   upstream Go (§10 — the nixpkgs Go embeds paths, so the result does not match).
 - The released binaries carry **provenance** (which commit, built by which workflow). GitHub's
   artifact attestation (`actions/attest-build-provenance`) and `gh attestation verify` — added
-  to `release.yaml` (§10. **Not run yet**). The repository is public, so there is no extra cost.
+  to `release.yaml` (§10. **In use since v0.1.0** — for every release so far, all six binaries
+  passed `gh attestation verify`; see the table in §13). The repository is public, so there is
+  no extra cost.
 - The setting that forbids replacing a release after publication, protection of tags and main,
   two-factor authentication on the account (passkeys).
 - The versions of the dependencies in a released binary can be read with `go version -m`.
@@ -1707,9 +1717,9 @@ x/sys, x/term) were left where they were. The wait is 7 days.
 
 ### E. While running
 
-- **No self-update and no update check.** The only traffic bh sends out is calling GitHub's API
-  to verify and revoke secrets (and opening, in the browser, the issuing page the user asked
-  for).
+- **No self-update and no update check.** The only traffic bh sends out is calling the APIs of
+  GitHub and Hugging Face to verify and revoke tokens (and opening, in the browser, the issuing
+  page the user asked for).
 - capslock's results are used on bh itself as well: the list of "packages that reach the
   network" is kept as a baseline, and CI stops when it grows.
 
@@ -1727,8 +1737,9 @@ x/sys, x/term) were left where they were. The wait is 7 days.
   nixos-26.11 is on 2.35.6 as well). **The nix volume of an existing environment stays on the
   old version** — the new one arrives in newly created environments and in environments that
   went through `bh reset`.
-- `alpine:3`, used for measuring the socket's gid (a moving tag pulled separately), is dropped,
-  and the holder image already built locally is reused.
+- `alpine:3`, which the TypeScript version pulls separately (a moving tag) to measure the
+  socket's gid, is not used: the rewrite measures it in the holder image that is already built
+  locally (done — §13).
 - apt packages are not pinned to versions (Debian's archive signatures are trusted). The
   proposal of pinning the date with snapshot.debian.org is open, weighed against the maintenance
   effort (§12-8).
