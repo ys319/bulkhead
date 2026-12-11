@@ -254,8 +254,10 @@ Points to note:
   APIs to the terminal ourselves. This needs raw mode and following the terminal size, and the
   Windows console is the biggest unknown.
 - Interactive SSH still calls the system's `ssh` (so that ssh itself resolves ProxyJump and the
-  like from `~/.ssh/config`). Key generation and the cleanup of known_hosts are done in Go,
-  removing the dependency on `ssh-keygen`.
+  like from `~/.ssh/config`). Key generation is done in Go (`internal/sshkey`). The plan was to
+  do the cleanup of known_hosts in Go as well and so remove the dependency on `ssh-keygen`; as
+  implemented, `bh destroy` and `bh remote remove` still call `ssh-keygen -R` for it (a failure
+  is ignored, and the old entry just stays), so `ssh-keygen` is still a requirement (README).
 
 ## 5. Dropping the override (decided 2026-11-12)
 
@@ -1506,7 +1508,7 @@ A request to take in when redesigning (2026-11-13):
 operation that recreates the containers is not called the same thing everywhere. The TUI menu
 says **Reboot**, the CLI command is **restart**, and messages and doctor say **recreate /
 created again** ("the next bh up web recreates it", "once its dev container is created again
-(bh restart <env>)" and so on). Even within one screen, Shared memory in the TUI says "after its
+(`bh restart <env>`)" and so on). Even within one screen, Shared memory in the TUI says "after its
 next Reboot" where the CLI says "created again" for the same thing. It should be unified on
 either Reboot or recreate. What to look at when deciding: the confirmation text of Reboot in the
 TUI is "Recreate the containers and start again?", with both words in one dialog / whether to
