@@ -630,7 +630,7 @@ func (a *app) importCommand(ctx context.Context, args []string) error {
 		return err
 	}
 	fmt.Fprintf(a.stdout, "Imported %q (ssh port %d). Start it with bh up %s — init.sh runs and installs the tools.\n", env.Name, env.SSHPort, env.Name)
-	fmt.Fprintln(a.stdout, "Settings, keys and tokens are not part of a snapshot: bh configure, bh key attach, bh github set.")
+	fmt.Fprintln(a.stdout, "Settings, keys and tokens are not part of a snapshot: bh configure, bh key attach, bh token set.")
 	return nil
 }
 

@@ -301,7 +301,10 @@ func TestExportAndImport(t *testing.T) {
 	if err := b.fails(1, "import", file); !strings.Contains(err, "web") {
 		t.Errorf("same name: %s", err)
 	}
-	b.ok("import", file, "web2")
+	// What it points to for the parts a snapshot does not carry.
+	if said := b.ok("import", file, "web2"); !strings.Contains(said, "bh configure, bh key attach, bh token set.") {
+		t.Errorf("import said:\n%s", said)
+	}
 	imported := b.env("web2")
 	original := b.env("web")
 	if imported.ID == original.ID || imported.SSHPort == original.SSHPort || imported.Archived != "" {
