@@ -51,7 +51,7 @@
           # Hash of every module the build downloads — a second pin on top of
           # go.sum. It changes whenever a dependency changes; update it in the
           # same commit, after reviewing what changed.
-          vendorHash = "sha256-qtjqqRt8X0JGxleOKh12YJWuW4AbbQvadp2Xsw7Tgjc=";
+          vendorHash = "sha256-VB3mfkRQZb1NNo2AxoYLBCJ3/PC9jHCkC5NyGGFNpo8=";
           subPackages = [ "cmd/bh" ];
           env.CGO_ENABLED = "0";
           # There is no git checkout in the build for the go command to read
