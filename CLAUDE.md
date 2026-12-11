@@ -129,7 +129,8 @@ non-ASCII (a file name in a snapshot, a value passed to an environment).
 
 - README and the other documents: the tone of a personal project — reasonably formal, not
   stiff.
-- Release notes: the layout common in open-source projects, with emoji headings (`✨ New`,
-  `🔧 Changes`, `⚠️ Upgrade notes`, `📦 Downloads`, `🚧 Known limitations`, and the
-  `Full Changelog` link at the end). Follow the previous release. The workflow only drafts the
-  release; the notes are written into the draft before it is published.
+- Release notes: the layout common in open-source projects, with emoji headings
+  (`✨ What's New`, `🔧 Changes`, `⚠️ Upgrade notes`, `📦 Downloads`, `🚧 Known limitations`, and
+  the `Full Changelog` link at the end). Follow the previous release. There is no
+  `CHANGELOG.md` — the release notes are the record. The workflow only drafts the release; the
+  notes are written into the draft before it is published.
