@@ -7,8 +7,7 @@ TUI, or with a subcommand as a CLI. It runs on Windows, macOS and Linux.
 
 **This is a rewrite in Go, and it is still in progress.** Features are being carried over from
 the TypeScript version, and some parts have not been checked on real machines yet — the current
-state is in §13 of [docs/rewrite-spec-draft.md](docs/rewrite-spec-draft.md) (the spec draft is
-still in Japanese for now).
+state is in §13 of [docs/rewrite-spec-draft.md](docs/rewrite-spec-draft.md).
 
 This is a personal project: issues are welcome, pull requests are generally not accepted. MIT
 licensed.

@@ -125,7 +125,6 @@ The flake only sees files that git tracks — `git add -N` new files first.
 Everything in this repository is written in English: documents, comments, commit messages,
 release notes, and what bh prints. Japanese stays only as test data that is there to be
 non-ASCII (a file name in a snapshot, a value passed to an environment).
-`docs/rewrite-spec-draft.md` is still in Japanese; translating it is a piece of work of its own.
 
 - README and the other documents: the tone of a personal project — reasonably formal, not
   stiff.
