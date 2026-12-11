@@ -1,68 +1,89 @@
 # bulkhead
 
-サプライチェーン攻撃の軽減を目的とした、開発環境のサンドボックス（Go 版 — 作り直し中）。
-TS 版は隣の `../bulkhead-ts/`（退避済み。仕様・ADR・脅威モデルの正本はまだそちら）。
+A sandbox for development environments, built to limit the damage of supply-chain attacks (the
+Go version — a rewrite in progress). The TypeScript version is next door in `../bulkhead-ts/`
+(set aside; the canonical spec, ADRs and threat model still live there).
 
-- 仕様案: [docs/rewrite-spec-draft.md](docs/rewrite-spec-draft.md) — 決定・未決（§12）・進め方と
-  **実機で未確認のもの**（§13）。
-- いまあるもの: 引数なしの TUI と、`create` / `configure` / `rename` / `up` / `down` /
-  `restart` / `list` / `status` / `ssh` / `open` / `forward` / `logs` / `init` / `gc` / `root-shell` / `key` /
-  `remote` / `gpu` / `settings` / `var` / `secret` / `token` / `doctor` / `completion` / `path` /
-  `snapshot` / `rollback` / `export` / `import` / `archive` / `unarchive` / `reset` / `destroy` /
-  `migrate` / `version`。まだ無いもの（`prune`、`--json`）は仕様案 §13。
-- 配布: `.github/workflows/`（`ci.yaml` は3つの OS でテスト、`release.yaml` はタグ `vX.Y.Z` で
-  下書きのリリース）。バイナリを作るのは `scripts/build-release.sh` の1か所。アクションは
-  `actions/*` だけを SHA で固定する。署名を入れるときの形は仕様案 §10。
-- 構成:
-  - `cmd/bh` — 引数の解釈と表示。各機能は「データを返すコア関数」と「表示する薄い CLI 関数」に
-    分ける（TUI は `cmd/bh/tui.go` の backend からコア関数を呼ぶ）。
-  - `internal/config` — 設定ディレクトリの読み書き（env.json・マシンの設定 settings.json・
-    鍵レジストリ・トークンの記録・TS 版の読み取り）。
-  - `internal/plan` — 設定 → コンテナ仕様の純関数。**境界の不変条件はここのテストが固定する。**
-  - `internal/ops` — 起動ゲートつきの手順（up / down / restart / reset / destroy / 移行）と
-    状態の要約。
-  - `internal/engine` — Docker に触れる唯一の場所。`enginetest` はテスト用の偽物。
-  - `internal/image` — 埋め込んだ `containers/` と環境の dev.Dockerfile からイメージを用意。
-  - `internal/sshkey` / `internal/sshconfig` — マシン鍵とフィンガープリント / `~/.ssh` の
-    `Host bulkhead-<name>` と Include 行。
-  - `internal/forward` — ポート転送の書き方（Docker と同じ `このマシン:環境`、`host:` で逆方向）・
-    ssh に渡す引数・名前つきの組のロック。local と remote を区別しない。
-  - `internal/snapshot` — スナップショットのファイル形式（読み書きと検証）。
-  - `internal/vault` — secret と token の値の置き場（OS の資格情報ストア、またはファイル）。
-  - `internal/github` / `internal/huggingface` — token を出すサービスごとの知識（発行ページ・
-    確認・失効）。サービスを足すときは `cmd/bh/token.go` の一覧にも足す。
-  - `internal/doctor` — 検査（純関数。入力は設定とコンテナの実状態）。
-  - `internal/tui` — 全画面の UI（Bubble Tea）。`Backend` インターフェース越しにしか動かない。
-- 設定ディレクトリは `~/.config/bh`（`BH_CONFIG_DIR`）。TS 版の `~/.config/bulkhead`
-  （`BULKHEAD_CONFIG_DIR`）とは別で、環境が移るのは `bh migrate` を通したときだけ。
-  `~/.ssh` 側も TS 版と別（`~/.ssh/bh/config` と `# >>> bh >>>` のブロック）。
-  開発中の検証では `BH_CONFIG_DIR` / `BULKHEAD_CONFIG_DIR` / `BH_SSH_CONFIG`（ssh の設定
-  ファイルの場所）を作業用の場所へ向け、`BH_SECRET_STORE=file` を付ける（付けないと、secret と
-  token の値が利用者のキーチェーンに入る）。`HOME` は変えない — docker context の解決が変わる。
-- 環境へ渡す値は3つの経路（仕様案 §7）: var（env.json）/ secret / token。secret と token の
-  **値は記録のファイルに書かない** — `internal/vault` 経由で読み書きし、`tokens.json` /
-  `secrets.json` には値以外だけを置く。テストや検証の出力に、この作業環境自身の `GH_TOKEN` などを
-  出さない（子プロセスには要る環境変数だけを渡す）。
-- **データを消す操作は4つだけ。** ボリュームを消すのは `ops.removeVolumes` の1か所で、呼ぶのは
-  `Destroy` / `Reset` / `Archive`（`internal/ops` のテストがソースを数えて確かめている）。
-  `ops.Reset` は home と nix 以外のボリュームを断る（reset は2段階: 既定は nix だけ、
-  `--home` で home も）。ボリュームの中身を変えるのは `engine.ReplaceVolume`（`bh rollback` と、
-  作ったばかりのボリュームへ入れる `unarchive` / `import`）と `engine.RestoreFromImage`
-  （reset の既定の段階が、home の中の決まったパスをイメージの内容へ戻す）。どれも確認つきで、
-  rollback と archive は、頼りにするスナップショットを最後まで読み通してから消す（仕様案 §8）。
-  migrate / undo / restart などほかの経路に足さない。移行の守り事は仕様案 §11。
-  nix ストアの片付け（`bh gc` と、起動時に1週間おきに走るもの）はこれに数えない — 中で
-  `bh-guest gc` が nix 自身に不要なものを消させるだけで、ボリュームを消すことも、中身を
-  入れ替えることもしない（仕様案 §8）。
-- ボリュームの中身を消すスクリプトをこの環境で走らせるテスト（`internal/engine` の
-  `TestReplaceScriptOnDirectories` / `TestRestoreScriptOnDirectories`）は、既定では動かない
-  （`BH_RUN_REPLACE_SCRIPT=1` を付けたときだけ）。ファイルを消すので、人が承知して動かす。
-- このリポジトリの作業環境には Docker が無いことがある。そのときは偽の Engine のテストまでで
-  進め、実機で確かめていないものを仕様案 §13 の一覧に足す（`bh version` で接続を確かめられる）。
+- Spec draft: [docs/rewrite-spec-draft.md](docs/rewrite-spec-draft.md) — what is decided, what
+  is open (§12), how to proceed, and **what has not been checked on a real machine** (§13).
+- What exists today: the TUI (no arguments), and `create` / `configure` / `rename` / `up` /
+  `down` / `restart` / `list` / `status` / `ssh` / `open` / `forward` / `logs` / `init` / `gc` /
+  `root-shell` / `key` / `remote` / `gpu` / `settings` / `var` / `secret` / `token` / `doctor` /
+  `completion` / `path` / `snapshot` / `rollback` / `export` / `import` / `archive` /
+  `unarchive` / `reset` / `destroy` / `migrate` / `version`. What is still missing (`prune`,
+  `--json`) is in §13 of the spec draft.
+- Distribution: `.github/workflows/` (`ci.yaml` runs the tests on three operating systems;
+  `release.yaml` makes a draft release from a tag `vX.Y.Z`). Binaries are built in one place
+  only, `scripts/build-release.sh`. Only `actions/*` actions are used, pinned by SHA. The shape
+  signing will take when it is added is in §10 of the spec draft.
+- Layout:
+  - `cmd/bh` — argument parsing and output. Each feature is split into a core function that
+    returns data and a thin CLI function that prints it (the TUI calls the core functions from
+    the backend in `cmd/bh/tui.go`).
+  - `internal/config` — reading and writing the settings directory (env.json, the machine's
+    settings in settings.json, the key registry, the token records, and reading the TypeScript
+    version's settings).
+  - `internal/plan` — pure functions from settings to container specs. **The invariants of the
+    boundary are pinned by the tests here.**
+  - `internal/ops` — the procedures, with the start gate (up / down / restart / reset /
+    destroy / migration), and the summary of state.
+  - `internal/engine` — the only place that touches Docker. `enginetest` is the fake for tests.
+  - `internal/image` — prepares images from the embedded `containers/` and an environment's
+    dev.Dockerfile.
+  - `internal/sshkey` / `internal/sshconfig` — the machine key and fingerprints / the
+    `Host bulkhead-<name>` entries and the Include line under `~/.ssh`.
+  - `internal/forward` — the port-forward notation (`this machine:environment` as in Docker,
+    `host:` for the other direction), the arguments passed to ssh, and the locks of named sets.
+    It makes no distinction between local and remote.
+  - `internal/snapshot` — the snapshot file format (reading, writing and verification).
+  - `internal/vault` — where the values of secrets and tokens are kept (the OS credential
+    store, or a file).
+  - `internal/github` / `internal/huggingface` — what bh knows about each service that issues
+    tokens (the issuing page, verification, revocation). When adding a service, add it to the
+    list in `cmd/bh/token.go` as well.
+  - `internal/doctor` — the checks (pure functions; the inputs are the settings and the actual
+    state of the containers).
+  - `internal/tui` — the full-screen UI (Bubble Tea). It works only through the `Backend`
+    interface.
+- The settings directory is `~/.config/bh` (`BH_CONFIG_DIR`). It is separate from the
+  TypeScript version's `~/.config/bulkhead` (`BULKHEAD_CONFIG_DIR`), and an environment moves
+  over only through `bh migrate`. The `~/.ssh` side is separate from the TypeScript version too
+  (`~/.ssh/bh/config` and the `# >>> bh >>>` block).
+  When verifying during development, point `BH_CONFIG_DIR` / `BULKHEAD_CONFIG_DIR` /
+  `BH_SSH_CONFIG` (the location of the ssh config file) at a working location and set
+  `BH_SECRET_STORE=file` (without it, the values of secrets and tokens go into the user's
+  keychain). Do not change `HOME` — it changes how the docker context is resolved.
+- Values reach an environment by three routes (spec draft §7): var (env.json) / secret / token.
+  **Never write the value** of a secret or a token to a record file — read and write it through
+  `internal/vault`, and keep only everything other than the value in `tokens.json` /
+  `secrets.json`. Do not let this working environment's own `GH_TOKEN` and the like appear in
+  the output of tests or verification (pass child processes only the environment variables they
+  need).
+- **Only four operations delete data.** Volumes are removed in one place, `ops.removeVolumes`,
+  and its callers are `Destroy` / `Reset` / `Archive` (a test in `internal/ops` counts them in
+  the source to make sure). `ops.Reset` refuses volumes other than home and nix (reset has two
+  levels: nix only by default, home too with `--home`). The contents of a volume are changed by
+  `engine.ReplaceVolume` (`bh rollback`, and `unarchive` / `import` filling a volume they have
+  just created) and by `engine.RestoreFromImage` (the default level of reset puts fixed paths
+  inside home back to what the image has). All of them ask for confirmation, and rollback and
+  archive read the snapshot they rely on through to the end before deleting anything (spec
+  draft §8). Do not add deletion to migrate / undo / restart or any other path. The safeguards
+  of migration are in §11 of the spec draft.
+  Cleaning up the nix store (`bh gc`, and the collection that runs at start once a week) does
+  not count among these — inside, `bh-guest gc` only has nix itself remove what is no longer
+  needed; it neither removes a volume nor replaces its contents (spec draft §8).
+- The tests that run the scripts deleting a volume's contents in this environment
+  (`TestReplaceScriptOnDirectories` / `TestRestoreScriptOnDirectories` in `internal/engine`) do
+  not run by default (only with `BH_RUN_REPLACE_SCRIPT=1`). They delete files, so a person runs
+  them knowingly.
+- The working environment of this repository sometimes has no Docker. In that case, go as far
+  as the tests with the fake Engine, and add what has not been checked on a real machine to the
+  list in §13 of the spec draft (`bh version` tells you whether Docker is reachable).
 
-## 道具は flake の devShell から
+## Tools come from the flake's devShell
 
-Go などの道具はこのリポジトリの `flake.nix` で用意する（home-manager や `go install` で足さない）。
+Go and the other tools are provided by this repository's `flake.nix` (do not add them with
+home-manager or `go install`).
 
 ```
 nix develop --command go test ./...
@@ -71,10 +92,11 @@ nix develop --command govulncheck ./...
 nix build            # result/bin/bh
 ```
 
-実機の検証（Docker が要る。資源は `bulkhead-<id>-*` の名前で作られ、最後の `destroy` で消える）:
+Verification on a real machine (needs Docker; resources are created under the names
+`bulkhead-<id>-*` and are removed by the final `destroy`):
 
 ```
-export BH_CONFIG_DIR=/tmp/bh-config BH_SSH_CONFIG=/tmp/bh-ssh/config    # ~/.ssh/config に触れない
+export BH_CONFIG_DIR=/tmp/bh-config BH_SSH_CONFIG=/tmp/bh-ssh/config    # leaves ~/.ssh/config alone
 nix develop --command go build -o dist/bh ./cmd/bh
 ./dist/bh create verify-a --port 23901
 ./dist/bh up verify-a
@@ -82,16 +104,18 @@ scripts/verify.sh ./dist/bh verify-a
 ./dist/bh destroy verify-a --yes
 ```
 
-TS 版の環境の移行（`bh migrate`）は、`scripts/verify-migrate.sh before <env>` → 移行 →
-`… after <bh> <env>` で、データに触れていないことを docker から確かめる（読むだけ）。
+For the migration of a TypeScript-version environment (`bh migrate`), run
+`scripts/verify-migrate.sh before <env>` → the migration → `… after <bh> <env>` to confirm from
+docker that the data was not touched (read-only).
 
-flake は git が追跡しているファイルしか見ない — 新しいファイルは `git add -N` してから。
+The flake only sees files that git tracks — `git add -N` new files first.
 
-## 依存を変えるとき（仕様案 §15）
+## When changing dependencies (spec draft §15)
 
-- 公開から日の浅い版は採らない。上げる理由と見たものをコミットに残す。
-- go.mod / go.sum を変えたら flake.nix の `vendorHash` も同じコミットで更新する
-  （`pkgs.lib.fakeHash` に戻して `nix build` すると正しいハッシュが出る。据え置くと古い依存が
-  使い回されてビルドが止まる）。
-- `go run <外部>@latest` / `go install <外部>@latest` は使わない。
-- Docker に触れるコードは `internal/engine` に閉じる。
+- Do not adopt a version that was published only recently. Record in the commit why it is
+  raised and what you looked at.
+- When go.mod / go.sum change, update `vendorHash` in flake.nix in the same commit (set it back
+  to `pkgs.lib.fakeHash` and run `nix build` to get the right hash; left as it is, the old
+  dependencies are reused and the build fails).
+- Do not use `go run <external>@latest` / `go install <external>@latest`.
+- Code that touches Docker stays inside `internal/engine`.
