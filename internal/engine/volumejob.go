@@ -28,18 +28,18 @@ type VolumeJob struct {
 // over (the volume's files belong to dev's user).
 func volumeJobSpec(job VolumeJob) (*container.Config, *container.HostConfig) {
 	return &container.Config{
-			Image: job.Image,
-			// Stated, so that an image with a USER does not change it.
-			User:       "0:0",
-			Entrypoint: []string{"sh", "-c"},
-			Cmd:        []string{job.Script},
-		}, &container.HostConfig{
-			NetworkMode: "none",
-			CapDrop:     []string{"ALL"},
-			CapAdd:      []string{"CHOWN", "DAC_OVERRIDE", "FOWNER"},
-			SecurityOpt: []string{"no-new-privileges:true"},
-			Mounts:      []mount.Mount{{Type: mount.TypeVolume, Source: job.Volume, Target: job.Target}},
-		}
+		Image: job.Image,
+		// Stated, so that an image with a USER does not change it.
+		User:       "0:0",
+		Entrypoint: []string{"sh", "-c"},
+		Cmd:        []string{job.Script},
+	}, &container.HostConfig{
+		NetworkMode: "none",
+		CapDrop:     []string{"ALL"},
+		CapAdd:      []string{"CHOWN", "DAC_OVERRIDE", "FOWNER"},
+		SecurityOpt: []string{"no-new-privileges:true"},
+		Mounts:      []mount.Mount{{Type: mount.TypeVolume, Source: job.Volume, Target: job.Target}},
+	}
 }
 
 // WriteVolume runs the job with input as the script's standard input. That

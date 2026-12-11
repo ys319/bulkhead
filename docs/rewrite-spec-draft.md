@@ -1311,7 +1311,7 @@ TS 版と違うところ（移植で変えたもの）:
 {
   description = "bulkhead";
 
-  inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.05";
+  inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.11";
 
   outputs =
     { nixpkgs, ... }:
@@ -1335,6 +1335,17 @@ TS 版と違うところ（移植で変えたもの）:
 
 - 実測（2026-11-12、aarch64-linux の dev コンテナ）: この内容で `nix develop` が約1分で立ち、
   Go 1.26.10・gopls 0.22.0・govulncheck 1.3.0 が入った。
+- **2026-12-11 に nixos-26.05 から nixos-26.11 へ**（26.05 の保守は 2026-12-31 まで）。入るのは
+  Go 1.27.4・gopls 0.24.0・govulncheck 1.10.0・capslock 0.3.4。
+  - `go.mod` の `toolchain` 行は **go1.27.5**。`net/http` の修正が入った security release
+    （2026-12-08）で、nixpkgs にはまだ無い。CI と release は `toolchain` 行の版でビルドするので
+    修正済みになる。devShell と `nix build` は、nixpkgs が追いつくまで 1.27.4 — そのあいだ、
+    手元の govulncheck には標準ライブラリの件が残る。追いついたら lock を上げてそろえる。
+  - `GOTOOLCHAIN=local` の go コマンドは、自分より新しい `toolchain` 行があっても動く
+    （下限になるのは `go` 行だけ。build・vet・`go mod tidy` で確かめた）。
+  - `go 1.26.0` の行は変えていない — 実行時の既定の挙動（GODEBUG）は 1.26 のまま。
+  - Go 1.27 の gofmt は、複数の値を返す `return` の中の複合リテラルの字下げが変わった。
+    `internal/engine` の2ファイルを整形し直した（空白だけ）。
 - inputs は nixpkgs だけにする（flake-utils などの補助 flake を足さない — 入力が増えるぶん
   信頼する先が増える）。`flake.lock` をコミットし、道具の版をそこで固定する。
 - 使い方は `nix develop`（対話）か `nix develop --command go test ./...`（単発）。CI も同じ

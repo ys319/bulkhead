@@ -2,7 +2,7 @@ module github.com/ys319/bulkhead
 
 go 1.26.0
 
-toolchain go1.26.10
+toolchain go1.27.5
 
 require (
 	charm.land/bubbletea/v2 v2.1.1

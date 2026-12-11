@@ -75,15 +75,15 @@ func readSpec(job VolumeTar) (*container.Config, *container.HostConfig) {
 		args = append(args, "--exclude=./"+left)
 	}
 	return &container.Config{
-			Image: job.Image, User: "0:0",
-			Entrypoint: []string{"tar"}, Cmd: append(args, "."),
-		}, &container.HostConfig{
-			NetworkMode: "none",
-			CapDrop:     []string{"ALL"},
-			CapAdd:      []string{"DAC_READ_SEARCH"},
-			SecurityOpt: []string{"no-new-privileges:true"},
-			Mounts:      []mount.Mount{{Type: mount.TypeVolume, Source: job.Volume, Target: readMount, ReadOnly: true}},
-		}
+		Image: job.Image, User: "0:0",
+		Entrypoint: []string{"tar"}, Cmd: append(args, "."),
+	}, &container.HostConfig{
+		NetworkMode: "none",
+		CapDrop:     []string{"ALL"},
+		CapAdd:      []string{"DAC_READ_SEARCH"},
+		SecurityOpt: []string{"no-new-privileges:true"},
+		Mounts:      []mount.Mount{{Type: mount.TypeVolume, Source: job.Volume, Target: readMount, ReadOnly: true}},
+	}
 }
 
 // replaceScript empties the volume — all but the left-out paths and the
@@ -130,15 +130,15 @@ func replaceScript(job VolumeTar) string {
 // owners and modes back.
 func replaceSpec(job VolumeTar) (*container.Config, *container.HostConfig) {
 	return &container.Config{
-			Image: job.Image, User: "0:0",
-			Entrypoint: []string{"sh", "-c"}, Cmd: []string{replaceScript(job)},
-		}, &container.HostConfig{
-			NetworkMode: "none",
-			CapDrop:     []string{"ALL"},
-			CapAdd:      []string{"CHOWN", "DAC_OVERRIDE", "FOWNER", "FSETID"},
-			SecurityOpt: []string{"no-new-privileges:true"},
-			Mounts:      []mount.Mount{{Type: mount.TypeVolume, Source: job.Volume, Target: job.Target}},
-		}
+		Image: job.Image, User: "0:0",
+		Entrypoint: []string{"sh", "-c"}, Cmd: []string{replaceScript(job)},
+	}, &container.HostConfig{
+		NetworkMode: "none",
+		CapDrop:     []string{"ALL"},
+		CapAdd:      []string{"CHOWN", "DAC_OVERRIDE", "FOWNER", "FSETID"},
+		SecurityOpt: []string{"no-new-privileges:true"},
+		Mounts:      []mount.Mount{{Type: mount.TypeVolume, Source: job.Volume, Target: job.Target}},
+	}
 }
 
 // ReadVolume writes the volume's contents to out as a tar stream, names
@@ -191,15 +191,15 @@ func restoreScript(job VolumeTar) string {
 // the image's files instead of over them, the paths as arguments.
 func restoreSpec(job VolumeTar, paths []string) (*container.Config, *container.HostConfig) {
 	return &container.Config{
-			Image: job.Image, User: "0:0",
-			Entrypoint: []string{"sh", "-c", restoreScript(job), "sh"}, Cmd: paths,
-		}, &container.HostConfig{
-			NetworkMode: "none",
-			CapDrop:     []string{"ALL"},
-			CapAdd:      []string{"CHOWN", "DAC_OVERRIDE", "FOWNER", "FSETID"},
-			SecurityOpt: []string{"no-new-privileges:true"},
-			Mounts:      []mount.Mount{{Type: mount.TypeVolume, Source: job.Volume, Target: readMount}},
-		}
+		Image: job.Image, User: "0:0",
+		Entrypoint: []string{"sh", "-c", restoreScript(job), "sh"}, Cmd: paths,
+	}, &container.HostConfig{
+		NetworkMode: "none",
+		CapDrop:     []string{"ALL"},
+		CapAdd:      []string{"CHOWN", "DAC_OVERRIDE", "FOWNER", "FSETID"},
+		SecurityOpt: []string{"no-new-privileges:true"},
+		Mounts:      []mount.Mount{{Type: mount.TypeVolume, Source: job.Volume, Target: readMount}},
+	}
 }
 
 // RestoreFromImage takes the paths of the volume (relative to its root)

@@ -2,7 +2,7 @@
   description = "bulkhead — a sandbox for development environments";
 
   # Keep nixpkgs the only input: every extra flake is one more party to trust.
-  inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.05";
+  inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.11";
 
   outputs =
     { self, nixpkgs, ... }:
