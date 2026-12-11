@@ -71,9 +71,16 @@ WORKDIR /home/developer
 # --no-channel-add: nixpkgs comes through the flake registry on demand (into
 # the nix volume, GC-able). A baked legacy channel would add ~515MB of dead
 # weight and a second, stale nixpkgs copy next to the flake one.
-ARG NIX_VERSION=2.35.1
+#
+# The installer is pinned by checksum (the value releases.nixos.org publishes
+# next to it, as install.sha256) and is not run when it differs. It carries
+# the hash of each system's tarball and checks what it downloads, so the pin
+# reaches the binaries. Raise both lines together.
+ARG NIX_VERSION=2.35.6
+ARG NIX_INSTALLER_SHA256=6f7bf206efb54cd4941fb274930dbc74fdfc16fcb06757ef261c8d7d69cfd60e
 RUN export USER=developer HOME=/home/developer NIX_INSTALLER_NO_MODIFY_PROFILE=1 \
     && curl -fsSL "https://releases.nixos.org/nix/nix-${NIX_VERSION}/install" -o /tmp/install-nix \
+    && echo "${NIX_INSTALLER_SHA256}  /tmp/install-nix" | sha256sum -c - \
     && sh /tmp/install-nix --no-daemon --no-channel-add \
     && rm /tmp/install-nix
 
