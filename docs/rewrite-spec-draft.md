@@ -1628,8 +1628,8 @@ when a new direct dependency is added continues.
   something changed always ends up in a commit.
 - **Tools**: Go, gopls and the inspection tools come from the nixpkgs pinned by flake.lock
   (§14). `GOTOOLCHAIN=local` keeps the go command from fetching another version.
-- **Other inputs**: GitHub Actions by commit SHA, the containers' base images by digest, what is
-  fetched during a build by sha256 (§F).
+- **Other inputs**: GitHub Actions by commit SHA, the containers' base images by digest (not
+  done yet — §F), what is fetched during a build by sha256 (§F).
 
 With this, the only way new code comes in is **"a change that raises a dependency"**.
 
@@ -1637,10 +1637,14 @@ With this, the only way new code comes in is **"a change that raises a dependenc
 
 - **A version that was only just published is not adopted.** Most malicious versions are found
   and withdrawn within a few days. Dependabot's `cooldown` (supported for gomod and
-  github-actions; 3 days even when nothing is configured) is set on the long side (the number
-  of days is in §12-7). Security updates are exempt from the wait.
+  github-actions; 3 days even when nothing is configured) is to be set on the long side (the
+  number of days is in §12-7). Security updates are exempt from the wait.
+  **Not set up yet**: the repository has no Dependabot configuration. Until it has, the wait is
+  kept by hand — the update of 2026-12-11 waited 7 days (§C).
 - **Updates come only through PRs. No auto-merge.** They are done in batches, less often — each
   time something is taken in is itself a chance.
+  **Not in place yet**: without Dependabot nothing opens such PRs, and the repository has had
+  no PR so far. The update of 2026-12-11 was made by hand, in one batch, as commits on main.
 - **The occasions on which dependency code runs are limited.** Go has no scripts that run at
   install time (the counterpart of npm's postinstall). Dependency code runs only inside built
   artifacts, tests and `go generate`. `go run <external>@latest` /
@@ -1720,12 +1724,14 @@ x/sys, x/term) were left where they were. The wait is 7 days.
 - **No self-update and no update check.** The only traffic bh sends out is calling the APIs of
   GitHub and Hugging Face to verify and revoke tokens (and opening, in the browser, the issuing
   page the user asked for).
-- capslock's results are used on bh itself as well: the list of "packages that reach the
-  network" is kept as a baseline, and CI stops when it grows.
+- capslock's results are to be used on bh itself as well: the list of "packages that reach the
+  network" is kept as a baseline, and CI stops when it grows. **Not implemented yet** (§C): no
+  baseline is saved, and CI does not run capslock.
 
 ### F. What goes into the containers
 
-- The base images (`debian:trixie-slim` / `alpine:3.22`) are **pinned by digest, not by tag**.
+- The base images (`debian:trixie-slim` / `alpine:3.22`) are to be **pinned by digest, not by
+  tag**. **Not done yet**: the two Dockerfiles in `containers/` still name the tags.
 - What is fetched during a build is pinned by sha256. grml's zshrc and the Nix installer are
   pinned (the installer since 2026-12-11. The value is the `install.sha256` that
   releases.nixos.org places next to it, and it was confirmed to match the value computed from
