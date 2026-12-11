@@ -26,6 +26,14 @@ fi
 HOLDER=bulkhead-$ID-holder
 DEV=bulkhead-$ID-dev
 
+# The script and the binary go together: an older bh builds an older image,
+# and what this script expects in it is then missing one check after another.
+OLDER=""
+if ! "$BH" help gc >/dev/null 2>&1; then
+  OLDER="$BH is older than this script (it has no gc command): the checks of the image's tools and of the nix store's garbage fail with it. Build bh from the commit this script is from."
+  echo "note: $OLDER"
+fi
+
 # Git Bash (MSYS) rewrites arguments that look like absolute paths.
 export MSYS_NO_PATHCONV=1
 
@@ -160,9 +168,9 @@ check "nix flakes + nix-command enabled" dev zsh -c 'nix eval --expr 1+1'
 IMAGE_PATH=/usr/local/bin:/usr/bin:/bin
 check "everyday tools are in the image" dev env PATH=$IMAGE_PATH sh -c 'for c in rg fd jq xxd less tree file unzip zip bzip2 zstd python3 make patch wget rsync ss nc nano vi gh; do command -v "$c" >/dev/null || { echo "missing: $c"; exit 1; }; done'
 check "fd runs under the name people type" dev env PATH=$IMAGE_PATH fd --version
-check "gh is upstream's, not Debian's 2.46" dev env PATH=$IMAGE_PATH sh -c 'gh --version | awk "NR == 1 { print; split(\$3, v, \".\"); exit !(v[1] * 1000 + v[2] > 2046) }"'
+check "gh is upstream's, not Debian's 2.46" dev env PATH=$IMAGE_PATH sh -c 'v=$(gh --version) || exit 1; echo "$v" | awk "NR == 1 { print; split(\$3, v, \".\"); exit !(v[1] * 1000 + v[2] > 2046) }"'
 # TERM: with a dumb terminal (docker exec sets none) git names no editor.
-check "git opens nano when no editor is set" dev env -u EDITOR -u VISUAL -u GIT_EDITOR TERM=xterm PATH=$IMAGE_PATH sh -c'e=$(git var GIT_EDITOR) && p=$(readlink -f "$(command -v "$e")") && echo "$e -> $p" && [ "${p##*/}" = nano ]'
+check "git opens nano when no editor is set" dev env -u EDITOR -u VISUAL -u GIT_EDITOR TERM=xterm PATH=$IMAGE_PATH sh -c 'e=$(git var GIT_EDITOR) && p=$(readlink -f "$(command -v "$e")") && echo "$e -> $p" && [ "${p##*/}" = nano ]'
 
 echo "-- bh-guest --"
 check "bh-guest installed (root-owned, 755)" dev zsh -c '[ "$(stat -c %U:%a /usr/local/bin/bh-guest)" = root:755 ] && bh-guest --version'
@@ -173,7 +181,7 @@ echo "-- nix store garbage --"
 # The entrypoint starts the collection detached; in a fresh store it is over
 # in a moment.
 check "the first start collected garbage (the mark is in the nix volume)" dev sh -c 'for i in 1 2 3 4 5 6 7 8 9 10; do [ -f /nix/.bh-gc ] && exit 0; sleep 1; done; exit 1'
-check "bh gc collects now and says how much went" bash -c "\"$BH\" gc $NAME 2>&1 | grep -q 'store paths deleted'"
+check "bh gc collects now and says how much went" bash -c 'out=$("$1" gc "$2" 2>&1); status=$?; echo "$out"; [ "$status" -eq 0 ] && grep -q "store paths deleted" <<<"$out"' bash "$BH" "$NAME"
 check "the collection left nix working" dev zsh -c 'nix eval --expr 1+1'
 
 echo "== down / up keeps the containers and the gate =="
@@ -223,4 +231,5 @@ dev rm -f /home/developer/workspace/.bh-verify-marker /nix/var/.bh-verify-marker
 
 echo
 echo "passed: $PASS, failed: $FAIL, skipped: $SKIP"
+if [ "$FAIL" -ne 0 ] && [ -n "$OLDER" ]; then echo "note: $OLDER"; fi
 [ "$FAIL" -eq 0 ]
