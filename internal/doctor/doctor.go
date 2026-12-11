@@ -6,7 +6,7 @@
 // The containers are checked as the engine reports them, not as bh
 // remembers creating them: a container recreated by hand with the docker
 // CLI, or one created by a bh with a bug, keeps the name and loses the
-// boundary (threat model, "境界の前提条件").
+// boundary (threat model, "Preconditions of the boundary").
 package doctor
 
 // Level is how a finding counts.

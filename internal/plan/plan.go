@@ -1,7 +1,7 @@
 // Package plan turns an environment's settings into the containers that
 // realize it. Everything here is a pure function: the invariants of the
-// boundary (threat model, "境界の前提条件") are decided in this file and
-// pinned by its tests, before anything touches Docker.
+// boundary (threat model, "Preconditions of the boundary") are decided in
+// this file and pinned by its tests, before anything touches Docker.
 package plan
 
 import (
